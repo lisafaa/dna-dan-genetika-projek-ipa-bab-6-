@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>WebAR - Genetika & DNA</title>
+  <!-- A-Frame -->
+  <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
+  <!-- AR.js for A-Frame -->
+  <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar.js"></script>
+  <style>
+    body, html { margin:0; padding:0; height:100%; overflow:hidden; font-family:Segoe UI, Roboto, sans-serif }
+    #ui { position: absolute; left: 8px; top: 8px; z-index: 2; background: rgba(255,255,255,0.9); padding:8px 10px; border-radius:8px; max-width: 320px }
+    #ui h1 { font-size:16px; margin:0 0 6px 0 }
+    #ui p { font-size:13px; margin:0 0 6px 0 }
+    #ui button { background:#0069ff; color:white; border:none; padding:6px 8px; border-radius:6px }
+    #status { position: absolute; right:8px; bottom:8px; background: rgba(0,0,0,0.6); color:white; padding:6px 8px; border-radius:6px; font-size:12px }
+  </style>
+</head>
+<body>
+  <div id="ui">
+    <h1>AR: Genetika & DNA</h1>
+    <p>Scan marker <strong>Hiro</strong> dengan kamera (boleh dicetak atau tampil di layar lain). Ketuk heliks untuk melihat penjelasan bagian DNA.</p>
+    <button id="btn-info">Tampilkan Info</button>
+  </div>
+  <div id="status">Menunggu kamera…</div>
+
+  <!-- A-Frame scene with AR.js marker-based setup -->
+  <a-scene embedded arjs="sourceType: webcam; debugUIEnabled: false;" vr-mode-ui="enabled: false">
+
+    <!-- Marker: hiro (default) -->
+    <a-marker type="pattern" url="https://raw.githack.com/AR-js-org/AR.js/master/three.js/data/hiro.patt" id="hiroMarker">
+
+      <!-- parent entity to position the whole DNA model -->
+      <a-entity id="dna-root" position="0 0 0" rotation="-90 0 0" scale="0.6 0.6 0.6"></a-entity>
+
+      <!-- floor shadow to make it look grounded -->
+      <a-plane rotation="-90 0 0" width="2" height="2" material="opacity:0.0" position="0 -0.05 0"></a-plane>
+
+    </a-marker>
+
+    <a-entity camera></a-entity>
+  </a-scene>
+
+  <script>
+    // Utility: create an A-Frame entity easily
+    function makeSphere(id, color, x,y,z, radius=0.03){
+      const el = document.createElement('a-sphere');
+      el.setAttribute('id', id);
+      el.setAttribute('radius', radius);
+      el.setAttribute('position', `${x} ${y} ${z}`);
+      el.setAttribute('material', `color: ${color}; metalness:0.2; roughness:0.6`);
+      return el;
+    }
+
+    // Build a double helix by placing paired spheres along two helices
+    function buildHelix(root, turns=3, pointsPerTurn=28, radius=0.35, pitch=0.18){
+      // Clear existing children
+      while(root.firstChild) root.removeChild(root.firstChild);
+
+      const total = Math.floor(pointsPerTurn * turns);
+      const colors = ['#ff5c5c', '#4fc3f7', '#ffd54f', '#8bc34a']; // base colors
+
+      for(let i=0;i<total;i++){
+        const t = i / pointsPerTurn * Math.PI * 2; // angle
+        const y = (i / pointsPerTurn) * pitch; // rise along y
+
+        // backbone 1
+        const x1 = Math.cos(t) * radius;
+        const z1 = Math.sin(t) * radius;
+        const sphere1 = makeSphere('s1_'+i, '#ffffff', x1, y, z1, 0.025);
+        root.appendChild(sphere1);
+
+        // backbone 2 (opposite phase)
+        const x2 = Math.cos(t + Math.PI) * radius;
+        const z2 = Math.sin(t + Math.PI) * radius;
+        const sphere2 = makeSphere('s2_'+i, '#ffffff', x2, y, z2, 0.025);
+        root.appendChild(sphere2);
+
+        // base pair connecting them (small cylinder) and two colored spheres for bases
+        if(i % 3 === 0){ // every 3rd point add base pair to reduce clutter
+          // connector as a thin cylinder
+          const connector = document.createElement('a-cylinder');
+          const midX = (x1 + x2)/2;
+          const midZ = (z1 + z2)/2;
+          connector.setAttribute('position', `${midX} ${y} ${midZ}`);
+          connector.setAttribute('height', `${Math.sqrt((x1-x2)**2 + (z1-z2)**2)}`);
+          connector.setAttribute('radius', '0.007');
+          // rotate the cylinder to align between points
+          const angleDeg = Math.atan2(z2 - z1, x2 - x1) * 180/Math.PI;
+          connector.setAttribute('rotation', `0 ${-angleDeg} 90`);
+          connector.setAttribute('material', 'color: #bbbbbb');
+          root.appendChild(connector);
+
+          // colored base spheres
+          const baseA = makeSphere('bA_'+i, colors[i%colors.length], x1*0.9, y, z1*0.9, 0.02);
+          const baseB = makeSphere('bB_'+i, colors[(i+1)%colors.length], x2*0.9, y, z2*0.9, 0.02);
+          baseA.classList.add('base'); baseB.classList.add('base');
+          baseA.setAttribute('data-info', `Basa ${(i%4===0)?'A':'T'} - pasangan ${(i%4===0)?'T':'A'}`);
+          baseB.setAttribute('data-info', `Basa ${(i%4===0)?'T':'A'} - pasangan ${(i%4===0)?'A':'T'}`);
+          root.appendChild(baseA);
+          root.appendChild(baseB);
+        }
+      }
+
+      // Add a subtle rotation animation to the whole root
+      root.setAttribute('animation__rot', 'property: rotation; to: -90 360 0; loop: true; dur: 14000; easing: linear');
+    }
+
+    // Once scene is loaded, build model
+    document.addEventListener('DOMContentLoaded', () =>{
+      const root = document.getElementById('dna-root');
+      buildHelix(root, 4, 30, 0.38, 0.14);
+
+      // Info pop-up when tapping a base sphere
+      const status = document.getElementById('status');
+      document.body.addEventListener('click', (ev)=>{
+        // find intersection with A-Frame entities
+        const scene = document.querySelector('a-scene');
+        if(!scene) return;
+        const canvas = scene.renderer.domElement;
+        // use raycaster from camera
+        const cameraEl = scene.camera.el || scene.querySelector('[camera]');
+        if(!cameraEl) return;
+
+        // A-Frame provides raycaster intersection via components but for simplicity check target element
+        // We'll detect if a .base element was clicked using event target path
+        const path = ev.path || (ev.composedPath && ev.composedPath()) || [];
+        for(const p of path){
+          if(p && p.classList && p.classList.contains && p.classList.contains('base')){
+            const info = p.getAttribute('data-info') || 'Basa DNA';
+            status.textContent = info;
+            setTimeout(()=> status.textContent = 'Mengarahkan kamera ke marker Hiro', 4000);
+            return;
+          }
+        }
+      });
+
+      // Button to show static info overlay
+      document.getElementById('btn-info').addEventListener('click', ()=>{
+        alert('Penjelasan singkat:\n\n- DNA: molekul pembawa informasi genetik.\n- Gen: potongan DNA yang menyandi protein.\n- Kromosom: kumpulan DNA terorganisir.\n- Basa DNA: A (Adenin), T (Timin), G (Guanin), C (Sitosin).');
+      });
+
+      // AR.js camera events to update status
+      const arSystem = document.querySelector('a-scene').systems['arjs'];
+      const statusEl = document.getElementById('status');
+      // Simple status messages
+      statusEl.textContent = 'Arahkan kamera ke marker HIRO';
+
+      // Optional: show marker image in new tab
+      // const hiroMarker = 'https://raw.githack.com/AR-js-org/AR.js/master/data/images/HIRO.png';
+
+    });
+  </script>
+
+</body>
+</html>
